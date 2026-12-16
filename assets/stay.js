@@ -169,6 +169,9 @@
     e.stopPropagation();
     if (!state.start || !state.end) return showCalendar("end");
     if (cal && !canEnd(state.start, state.end)) return showCalendar("start");
+    // Hostaway's checkout collects the guest's details, so don't ask for them twice.
+    // The form below is only used if on-site payment is ever switched on.
+    if (!onSite) return location.assign(`${S.host}/checkout/${S.id}?start=${state.start}&end=${state.end}&numberOfGuests=${state.guests}`);
     form.hidden = false; $("summary").hidden = true;
     $("rStay").textContent = stayLine() + (fresh() ? ` · ${money(fresh().totalPrice)}` : "");
     req.showModal();

@@ -51,6 +51,7 @@
       return `<${tag} class="sh-item sh-${k}" style="--i:${i}" ${attrs}><span class="sh-dot">${ICONS[k]}</span><span class="sh-label">${label}</span></${tag}>`;
     }).join("");
     d.showModal();
+    d.tabIndex = -1; d.focus(); // keeps iPhones from drawing a box around the close button
     q("#shRow").scrollLeft = 0;
   };
 
