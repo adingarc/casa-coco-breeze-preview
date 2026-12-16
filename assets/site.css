@@ -250,12 +250,36 @@ dialog::backdrop{background:rgba(9,20,34,.55);backdrop-filter:blur(4px)}
 .box{margin:auto;width:min(460px,calc(100vw - 28px));max-height:92dvh;overflow:auto;border-radius:28px;padding:28px;border:0;background:var(--surface);color:var(--ink)}
 .box h3{font-size:1.6rem;margin-bottom:4px}
 .box .close{position:absolute;right:14px;top:14px;width:40px;height:40px;display:grid;place-items:center}
-.copy-row{display:flex;gap:8px;margin:16px 0}
-.copy-row input{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;padding:0 16px;font-size:.82rem}
-.targets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
-.targets a{border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center;font-weight:600;font-size:.86rem}
-.targets a:hover{background:var(--teal-s)}
-.share .btn.light{width:100%}
+.sheet{margin:auto;width:min(520px,100vw);max-width:100vw;max-height:92dvh;border:0;border-radius:28px;padding:22px 0 18px;background:var(--surface);color:var(--ink);overflow:hidden auto;box-shadow:var(--shadow)}
+.sheet[open]{animation:sh-pop .4s var(--ease) both}.sheet.closing{animation:sh-pop-out .26s ease-in both}
+.sheet::backdrop{animation:sh-fade .3s both}.sheet.closing::backdrop{animation:sh-fade .26s reverse both}
+.sh-head{position:relative;text-align:center;padding:0 56px}.sh-head h3{font-family:var(--sans);font-size:1.1rem;font-weight:700}
+.sh-close{position:absolute;right:16px;top:50%;translate:0 -50%;width:38px;height:38px;display:grid;place-items:center;border-radius:50%}
+.sh-close:hover{background:var(--bg)}.sh-close svg{width:22px;height:22px}
+.sh-card{margin:20px 22px 24px;border-radius:26px;background:var(--teal-d);color:#fff;text-align:center;padding:26px 20px 22px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.sh-card img{width:118px;height:118px;border-radius:50%;object-fit:cover;border:3px solid rgba(255,255,255,.85);margin-bottom:8px;background:var(--teal-s)}
+.sh-card b{font-size:1.05rem;line-height:1.35}.sh-card span{font-size:.76rem;opacity:.75;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet[open] .sh-card img{animation:sh-icon .55s .12s cubic-bezier(.34,1.56,.64,1) both}
+.sh-row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px 16px;scroll-snap-type:x proximity}
+.sh-item{flex:0 0 78px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:.76rem;text-align:center;scroll-snap-align:start}
+.sheet[open] .sh-item{animation:sh-icon .45s cubic-bezier(.34,1.56,.64,1) both;animation-delay:calc(var(--i)*45ms + 140ms)}
+.sh-dot{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#fff;transition:transform .25s var(--ease)}
+.sh-dot svg{width:28px;height:28px}.sh-item:hover .sh-dot{transform:translateY(-4px) scale(1.06)}.sh-item:active .sh-dot{transform:scale(.92)}
+.sh-copy .sh-dot{background:#E6E4DC;color:var(--ink)}.sh-copy.done .sh-dot{background:var(--teal);color:#fff;animation:sh-icon .35s cubic-bezier(.34,1.56,.64,1)}
+.sh-x .sh-dot{background:#000}.sh-facebook .sh-dot{background:#1877F2}.sh-whatsapp .sh-dot{background:#25D366}.sh-linkedin .sh-dot{background:#0A66C2}
+.sh-sms .sh-dot{background:#34C759}.sh-email .sh-dot{background:var(--coral)}.sh-more .sh-dot{background:#EDEBE4;color:var(--ink)}
+.sh-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@keyframes sh-pop{from{opacity:0;transform:translateY(30px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes sh-pop-out{to{opacity:0;transform:translateY(30px) scale(.95)}}
+@keyframes sh-sheet{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sh-sheet-out{to{transform:translateY(100%)}}
+@keyframes sh-fade{from{opacity:0}to{opacity:1}}
+@keyframes sh-icon{from{opacity:0;transform:translateY(18px) scale(.5)}to{opacity:1;transform:none}}
+@media (max-width:720px){
+  .sheet{margin:auto 0 0;width:100vw;border-radius:28px 28px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+  .sheet[open]{animation:sh-sheet .42s var(--ease) both}.sheet.closing{animation:sh-sheet-out .26s ease-in both}
+}
+@media (prefers-reduced-motion:reduce){.sheet,.sheet *,.sheet::backdrop{animation:none!important;transition:none!important}}
 .info h3 a:hover{color:var(--teal)}
 /* shared:end */
 
@@ -307,8 +331,8 @@ dialog::backdrop{background:rgba(9,20,34,.55);backdrop-filter:blur(4px)}
 #lightbox{width:min(900px,100vw);padding:64px 18px 18px}#all{display:grid;gap:14px}#all img{width:100%;border-radius:14px}#all figcaption{font-size:.8rem;color:var(--muted);padding:6px 2px}
 #reqForm,#summary{display:grid;gap:10px}#summary[hidden]{display:none}
 .box input,.box textarea{border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
-.copy-row input{border-radius:999px;padding:0 16px}
 #sumList div{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);padding:6px 0;font-size:.86rem}#sumList dt{color:var(--muted)}#sumList dd{text-align:right;font-weight:600;overflow-wrap:anywhere}
+#payBox{display:grid;gap:10px}#payBox[hidden]{display:none}.agree{display:flex;gap:10px;font-size:.8rem;align-items:flex-start}.agree input{margin-top:4px;flex:none}
 .linkish{text-decoration:underline;font-size:.82rem;color:var(--muted)}
 
 @media (max-width:980px){.cols2{grid-template-columns:1fr}.book{position:static;max-height:none}}

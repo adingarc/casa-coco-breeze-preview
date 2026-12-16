@@ -150,9 +150,58 @@
     $("mailHost").href = `mailto:${S.email}?subject=${encodeURIComponent("Booking request: " + S.title)}&body=${encodeURIComponent(text)}`;
     $("copySum").textContent = "Copy summary";
     $("copySum").onclick = () => navigator.clipboard.writeText(text).then(() => $("copySum").textContent = "✓ Copied!");
+    guest = f;
+    if (onSite) resetPayment();
+    $("payBox").hidden = !onSite; $("pay").hidden = onSite;
     form.hidden = true; $("summary").hidden = false;
   });
   $("editReq").onclick = () => { form.hidden = false; $("summary").hidden = true; };
+
+  /* ---------- Pay on this page (only when a checkout server and Stripe key are set) ---------- */
+  const onSite = Boolean(S.checkoutApi && S.stripeKey);
+  let guest, stripeJs, elements, payment;
+  const loadStripe = () => window.Stripe ? Promise.resolve() : stripeJs ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://js.stripe.com/v3/"; s.onload = ok; s.onerror = () => { stripeJs = null; no(new Error("The card form didn't load.")); }; document.head.append(s); });
+  function resetPayment() {
+    elements = payment = null;
+    $("card").replaceChildren(); $("payError").textContent = "";
+    $("payNow").disabled = false; $("payNow").hidden = false; $("payNow").textContent = "Continue to card details";
+    $("summary").querySelector("h3").textContent = "Not booked yet";
+  }
+  async function openCardForm() {
+    const [firstName, ...rest] = guest.name.trim().split(/\s+/);
+    const r = await fetch(S.checkoutApi + "/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      listing: S.id, start: state.start, end: state.end, guests: state.guests, firstName, lastName: rest.join(" "), email: guest.email, phone: guest.phone, notes: guest.notes, agreed: $("agree").checked }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    await loadStripe();
+    const stripe = Stripe(S.stripeKey);
+    elements = stripe.elements({ clientSecret: j.clientSecret });
+    elements.create("payment").mount("#card");
+    payment = { ...j, stripe };
+    $("payNow").textContent = "Pay " + money(j.total);
+  }
+  async function confirmPayment() {
+    const { error } = await payment.stripe.confirmPayment({ elements, redirect: "if_required", confirmParams: { return_url: location.href } });
+    if (error) throw new Error(error.message);
+    $("payNow").hidden = true; $("card").replaceChildren();
+    $("summary").querySelector("h3").textContent = "Confirming your booking…";
+    for (let i = 0; i < 20; i++) {
+      const s = await (await fetch(`${S.checkoutApi}/status?id=${payment.id}&secret=${encodeURIComponent(payment.clientSecret)}`)).json().catch(() => ({}));
+      if (s.state === "booked") return $("summary").querySelector("h3").textContent = s.dryRun ? "Test complete — no real booking made" : "You're booked";
+      if (s.state === "released") { $("summary").querySelector("h3").textContent = "Not booked"; return $("payError").textContent = "We couldn't reserve those dates, so your card was not charged."; }
+      await new Promise(ok => setTimeout(ok, 1500));
+    }
+    $("summary").querySelector("h3").textContent = "Still confirming";
+    $("payError").textContent = "Please don't pay again. Contact your hosts to check on this booking.";
+  }
+  $("payNow").onclick = async () => {
+    if (!$("agree").checked) return $("payError").textContent = "Please accept the house rules and cancellation policy.";
+    if (!guest.name.trim().includes(" ")) return $("payError").textContent = "Please edit your details and add your last name.";
+    $("payNow").disabled = true; $("payError").textContent = "";
+    try { await (payment ? confirmPayment() : openCardForm()); }
+    catch (e) { $("payError").textContent = e.message; }
+    $("payNow").disabled = false;
+  };
 
   /* ---------- Photos ---------- */
   $("all").innerHTML = S.photos.map((p, i) => `<figure id="ph${i}"><img src="${p.src}" loading="lazy" alt=""><figcaption></figcaption></figure>`).join("");
