@@ -215,7 +215,8 @@
     await loadStripe();
     const stripe = Stripe(S.stripeKey);
     elements = stripe.elements({ clientSecret: j.clientSecret });
-    elements.create("payment").mount("#card");
+    // Card only: Stripe's Link is what adds the Bank and Klarna tabs
+    elements.create("payment", { wallets: { link: "never" } }).mount("#card");
     payment = { ...j, stripe };
     $("payNow").textContent = "Pay " + money(j.total);
   }
