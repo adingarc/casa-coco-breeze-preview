@@ -76,34 +76,62 @@
       else if (canStart(s)) { state.start = s; state.end = null; }
     }
     if (state.start && state.end) $("cal").hidden = true;
-    drawCalendar(); render(); getQuote();
+    if ("clear" in t.dataset) state.quote = null;
+    drawCalendar(); getQuote();
   });
 
-  /* ---------- Exact totals from Hostaway ---------- */
-  async function getQuote() {
+  /* ---------- Exact totals from Hostaway ----------
+     The breakdown always has the same rows. While a new quote loads, the last numbers stay
+     visible (dimmed), so nothing below them moves. */
+  let timer, tallest = 0;
+  addEventListener("resize", () => { tallest = 0; $("quote").style.minHeight = ""; });
+  const key = () => `${state.start}|${state.end}|${state.guests}`;
+  const fresh = () => state.quote && state.quote.key === key() ? state.quote : null;
+  function getQuote(delay = 0) {
+    clearTimeout(timer);
     ctrl && ctrl.abort();
-    state.quote = null;
-    if (!state.start || !state.end) return render();
+    state.error = "";
+    state.loading = Boolean(state.start && state.end && !fresh());
+    render();
+    if (state.loading) timer = setTimeout(fetchQuote, delay);
+  }
+  async function fetchQuote() {
+    const wanted = key(), count = nights();
     ctrl = new AbortController();
-    render("Getting your total…");
     try {
       const r = await fetch(`${S.api}/listings/${S.id}/calendar/priceDetails`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctrl.signal,
         body: JSON.stringify({ startingDate: state.start, endingDate: state.end, numberOfGuests: state.guests }) });
       const j = await r.json();
       if (j.status !== "success") throw new Error("quote");
-      state.quote = j.result;
-      render();
+      state.quote = { ...j.result, key: wanted, nights: count };
     } catch (e) {
-      if (e.name !== "AbortError") render("We couldn't get a total just now. Checkout will show it before you pay.");
+      if (e.name === "AbortError") return;
+      state.quote = null;
+      state.error = "We couldn't get a total just now. Checkout will show it before you pay.";
     }
+    state.loading = false;
+    render();
   }
-  function lines() {
-    return state.quote.components.filter(c => c.isIncludedInTotalPrice && !c.isDeleted).map(c =>
-      [c.name === "baseRate" ? `${money(c.total / nights())} × ${nights()} night${nights() > 1 ? "s" : ""}` : c.title, money(c.total)]);
+  function rows() {
+    const q = state.quote, parts = q ? q.components.filter(c => c.isIncludedInTotalPrice && !c.isDeleted) : [];
+    const find = n => parts.find(c => c.name === n);
+    const cell = c => c ? money(c.total) : q ? money(0) : null;
+    const base = find("baseRate");
+    const extra = S.extraGuestFee ? parts.find(c => /extra person/i.test(c.title)) : null; // this home charges above 4 guests
+    const known = ["baseRate", "cleaningFee", "cityTax", "salesTax", extra?.name];
+    return [
+      [base ? `${money(base.total / q.nights)} × ${q.nights} night${q.nights > 1 ? "s" : ""}` : "Base rate × nights", cell(base)],
+      ["Cleaning fee", cell(find("cleaningFee"))],
+      ["City / Tourism tax", cell(find("cityTax"))],
+      ["Sales tax", cell(find("salesTax"))],
+      ...(S.extraGuestFee ? [["Extra guest fee", cell(extra)]] : []),
+      ...parts.filter(c => !known.includes(c.name)).map(c => [c.title, money(c.total)]),
+      ["Third-party service fee", "$0"]
+    ];
   }
-  const perNight = () => Math.round(state.quote.components.find(c => c.name === "baseRate").total / nights());
+  const perNight = () => Math.round(state.quote.components.find(c => c.name === "baseRate").total / state.quote.nights);
 
-  function render(message) {
+  function render() {
     const ready = state.start && state.end;
     $("inText").textContent = state.start ? nice(state.start) : "Add date";
     $("outText").textContent = state.end ? nice(state.end) : "Add date";
@@ -115,14 +143,22 @@
     $("rate").textContent = rate; $("per").textContent = per;
     $("barRate").textContent = per ? `${rate} / night` : "See rates";
     const unavailable = ready && cal && !canEnd(state.start, state.end);
-    if (unavailable) message = "Those dates aren't available. Please choose others.";
-    $("quote").innerHTML = message ? `<p class="${unavailable ? "warn" : "fine"}">${message}</p>`
-      : state.quote ? lines().map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join("") +
-        `<div><span>Third-party service fee</span><span>$0</span></div><div class="tot"><span>Total</span><span>${money(state.quote.totalPrice)}</span></div><p class="fine">Pet or other optional fees are not included.</p>`
-      : `<p class="fine">${ready ? "" : "Pick dates to see the full total with cleaning and taxes."}</p>`;
+    const stale = !fresh() || unavailable;
+    const skeleton = '<i class="skel" aria-label="Loading"></i>';
+    const value = v => v ?? (state.loading ? skeleton : "—");
+    const note = unavailable ? "Those dates aren't available. Please choose others." : state.error
+      || (ready ? "Pet or other optional fees are not included." : "Pick dates to see your total with cleaning and taxes.");
+    $("quote").classList.toggle("stale", Boolean(state.quote && stale));
+    $("quote").classList.toggle("loading", Boolean(state.loading));
+    $("quote").setAttribute("aria-busy", Boolean(state.loading));
+    $("quote").innerHTML = rows().map(([a, b]) => `<div><span>${a}</span><span class="num">${value(b)}</span></div>`).join("") +
+      `<div class="tot"><span>Total</span><span class="num">${value(state.quote ? money(state.quote.totalPrice) : null)}</span></div><p class="${unavailable ? "warn" : "fine"} note">${note}</p>`;
+    // Never shrink: a one-off discount row won't pull the button up again when it goes away
+    tallest = Math.max(tallest, $("quote").offsetHeight);
+    $("quote").style.minHeight = tallest + "px";
   }
   $$("[data-open]").forEach(b => b.onclick = e => { e.stopPropagation(); showCalendar(b.dataset.open); });
-  $$("[data-g]").forEach(b => b.onclick = () => { state.guests += +b.dataset.g; render(); getQuote(); });
+  $$("[data-g]").forEach(b => b.onclick = () => { state.guests += +b.dataset.g; getQuote(400); });
   document.addEventListener("click", e => { if (!e.target.closest("#book,#barBtn")) $("cal").hidden = true; });
   $("barBtn").onclick = () => { showCalendar("end"); $("book").scrollIntoView({ behavior: "smooth" }); };
 
@@ -134,14 +170,14 @@
     if (!state.start || !state.end) return showCalendar("end");
     if (cal && !canEnd(state.start, state.end)) return showCalendar("start");
     form.hidden = false; $("summary").hidden = true;
-    $("rStay").textContent = stayLine() + (state.quote ? ` · ${money(state.quote.totalPrice)}` : "");
+    $("rStay").textContent = stayLine() + (fresh() ? ` · ${money(fresh().totalPrice)}` : "");
     req.showModal();
   };
   form.addEventListener("submit", e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form));
     const rows = [["Home", S.title], ["Check-in", nice(state.start) + ", from 4 PM"], ["Check-out", nice(state.end) + ", by 10 AM"], ["Guests", state.guests],
-      ["Total", state.quote ? money(state.quote.totalPrice) : "Shown at checkout"], ["Name", f.name], ["Email", f.email], ["Phone", f.phone]];
+      ["Total", fresh() ? money(fresh().totalPrice) : "Shown at checkout"], ["Name", f.name], ["Email", f.email], ["Phone", f.phone]];
     if (f.notes) rows.push(["Arrival notes", f.notes]);
     $("sumList").replaceChildren(...rows.map(([k, v]) => { const d = document.createElement("div"); d.append(Object.assign(document.createElement("dt"), { textContent: k }), Object.assign(document.createElement("dd"), { textContent: v })); return d; }));
     const text = rows.map(r => r.join(": ")).join("\n");
